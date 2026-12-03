@@ -63,6 +63,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .notice-board-holiday{font-size:11px;color:#7a5800;background:#fff8dc;border-radius:5px;padding:4px 8px;margin-bottom:6px;line-height:1.6}
 .notice-board-input{width:100%;font-size:12px;padding:6px 8px;border:1px solid #f0c040;border-radius:6px;background:#fff;color:#1a1a18;resize:vertical;min-height:60px;font-family:inherit}
 .notice-board-input:focus{outline:none;border-color:#ba7517}
+/* 老闆不在標示 */
+.boss-away-bar{background:linear-gradient(90deg,#ff6b6b,#ffa06b);color:#fff;font-size:10px;font-weight:700;padding:2px 4px;border-radius:3px;display:block;margin-bottom:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.boss-away-dot{width:6px;height:6px;background:#ff6b6b;border-radius:50%;display:inline-block;margin-right:2px;vertical-align:middle}
+.cc.boss-away{background:#fff5f5}
+.v0-td.boss-away-td{background:#fff5f5}
 /* 首頁全員月曆 */
 .v0-wrap{width:100%;overflow-x:hidden}
 .v0-table{width:100%;border-collapse:collapse;table-layout:fixed;max-width:100%}
@@ -317,6 +322,18 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
     <div id="v0-cal-wrap" style="overflow-x:auto;margin-bottom:12px">
       <div id="v0-cal"></div>
     </div>
+    <!-- 每日待辦 -->
+    <div class="notice-board" id="todo-box" style="background:#f3f9f3;border-color:#9bc59b;margin:0 0 12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+        <b style="font-size:14px">✅ 今日待辦 <span id="todo-date" style="font-weight:400;font-size:12px;color:#666"></span></b>
+        <select id="todo-who" onchange="todoSetWho()" style="font-size:12px;padding:2px"></select>
+      </div>
+      <div id="todo-list" style="margin-top:6px;font-size:14px">載入中...</div>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+        <button class="btn sm" onclick="todoAddTemp()">＋ 今日臨時事項</button>
+        <button class="btn sm" onclick="todoEditFixed()">⚙ 編輯固定事項(老闆)</button>
+      </div>
+    </div>
     <div class="section-lbl">點名字填寫本月班表</div>
     <div class="sgrid" id="sgrid-ft"></div>
     <div class="section-lbl">工讀生（不規定應排班天數）</div>
@@ -483,6 +500,21 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
     <div style="font-size:13px;font-weight:700;margin-bottom:10px;color:#534ab7">員工出勤統計</div>
     <div class="admin-stats" id="admin-stats"></div>
     <div style="font-size:13px;font-weight:700;margin-bottom:10px;color:#534ab7">月曆總覽</div>
+    <!-- 老闆不在設定 -->
+    <div style="padding:8px 16px 0">
+      <div style="background:#fff5f5;border:1px solid #ffb3b3;border-radius:10px;padding:10px 14px;margin-bottom:8px">
+        <div style="font-size:12px;font-weight:700;color:#c0392b;margin-bottom:8px">🏖 老闆不在期間設定</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <label style="font-size:11px;color:#666">開始日：</label>
+          <input type="date" id="away-start" style="font-size:12px;padding:4px 8px;border:1px solid #ddd;border-radius:6px">
+          <label style="font-size:11px;color:#666">結束日：</label>
+          <input type="date" id="away-end" style="font-size:12px;padding:4px 8px;border:1px solid #ddd;border-radius:6px">
+          <button onclick="saveAwayPeriod()" class="btn sm p" style="margin-top:4px">儲存</button>
+          <button onclick="clearAwayPeriod()" class="btn sm" style="margin-top:4px">清除</button>
+        </div>
+        <div id="away-status" style="font-size:11px;color:#888;margin-top:6px"></div>
+      </div>
+    </div>
     <div class="admin-month-grid" id="adm-cal">
       <div class="adm-ch">一</div><div class="adm-ch">二</div><div class="adm-ch">三</div>
       <div class="adm-ch">四</div><div class="adm-ch">五</div>
@@ -567,11 +599,14 @@ const STAFF=[
   {name:'霖',   c:'#D4537E',bg:'#FBEAF0',t:'#72243E',hired:null,usedBefore:0,partTime:true},
   {name:'容',   c:'#888780',bg:'#F1EFE8',t:'#444441',hired:null,usedBefore:0,partTime:true,isBoss:true},
   {name:'Eason',c:'#639922',bg:'#EAF3DE',t:'#27500A',hired:null,usedBefore:0,partTime:true},
+  {name:'子淳',c:'#7B5EA7',bg:'#F0EAF8',t:'#3D1F6E',hired:null,usedBefore:0,partTime:true},
 ];
 
-const REQUIRED={2026:{1:22,2:14,3:22,4:20,5:20,6:21,7:23,8:21,9:20,10:20,11:21,12:22}};
+const REQUIRED={2026:{1:22,2:14,3:22,4:20,5:20,6:21,7:23,8:21,9:20,10:20,11:21,12:22},
+  2027:{1:20,2:15,3:22,4:19,5:21,6:21,7:22,8:22,9:20,10:19,11:22,12:21}};
 /* 每月放假天數（週六日 + 國定假日） */
-const DAYS_OFF={2026:{1:9,2:14,3:9,4:10,5:11,6:9,7:8,8:10,9:10,10:11,11:9,12:9}};
+const DAYS_OFF={2026:{1:9,2:14,3:9,4:10,5:11,6:9,7:8,8:10,9:10,10:11,11:9,12:9},
+  2027:{1:11,2:13,3:9,4:11,5:10,6:9,7:9,8:9,9:10,10:12,11:8,12:10}};
 
 const HOLIDAYS={
   '2026-1-1':'元旦',
@@ -583,6 +618,8 @@ const HOLIDAYS={
   '2026-9-25':'中秋節','2026-9-28':'教師節',
   '2026-10-9':'國慶補假','2026-10-26':'光復節補假',
   '2026-12-25':'行憲紀念日',
+  /* ── 2027（民國116年）── */
+  '2027-1-1':'元旦','2027-2-4':'小年夜','2027-2-5':'除夕','2027-2-6':'春節初一','2027-2-7':'春節初二','2027-2-8':'春節初三','2027-2-9':'春節補假','2027-2-10':'春節補假','2027-2-28':'和平紀念日','2027-3-1':'和平紀念日補假','2027-4-4':'兒童節','2027-4-5':'清明節','2027-4-6':'兒童節補假','2027-4-30':'勞動節補假','2027-5-1':'勞動節','2027-6-9':'端午節','2027-9-15':'中秋節','2027-9-28':'教師節','2027-10-10':'國慶日','2027-10-11':'國慶補假','2027-10-25':'光復節','2027-12-24':'行憲紀念日補假','2027-12-25':'行憲紀念日','2027-12-31':'2028元旦補假',
 };
 
 /* ══════════════════════════════════════
@@ -708,9 +745,9 @@ const LS_KEY='linxiang_shifts_v1';
 const ALL_SHIFTS={};
 STAFF.forEach(s=>{ALL_SHIFTS[s.name]={};});
 
-let CY=2026,CM=3,step=0,me=null,selDay=null,curView='cal',batchOpen=false,batchTime='';
-let admY=2026,admM=3;
-let notionSelMonth=3,notionSelStaff=new Set(STAFF.map(s=>s.name));
+let CY=new Date().getFullYear(),CM=new Date().getMonth()+1,step=0,me=null,selDay=null,curView='cal',batchOpen=false,batchTime='';
+let admY=new Date().getFullYear(),admM=new Date().getMonth()+1;
+let notionSelYear=new Date().getFullYear(),notionSelMonth=3,notionSelStaff=new Set(STAFF.map(s=>s.name));
 
 function myS(){return ALL_SHIFTS[me]||{};}
 /* 顯示用：優先顯示本次自填，若沒有或已刪除則顯示EX歷史 */
@@ -823,9 +860,18 @@ function getQuota(n,y,m){
   return legalQ(s.hired||null,y||CY,m||CM);
 }
 function getUsedBefore(n){return STAFF.find(x=>x.name===n)?.usedBefore||0;}
-function getReq(y,m){return(REQUIRED[y]&&REQUIRED[y][m])||22;}
+/* 沒有建表的年份：用「週六日 + 落在平日的國定假日(HOLIDAYS)」自動推算 */
+function calcOff(y,m){
+  const dim=new Date(y,m,0).getDate();let n=0;
+  for(let d=1;d<=dim;d++){const w=new Date(y,m-1,d).getDay();if(w===0||w===6||HOLIDAYS[y+'-'+m+'-'+d])n++;}
+  return n;
+}
+function getReq(y,m){
+  if(REQUIRED[y]&&REQUIRED[y][m])return REQUIRED[y][m];
+  return new Date(y,m,0).getDate()-calcOff(y,m);
+}
 function getDaysOff(y,m,lvThis){
-  const base=(DAYS_OFF[y]&&DAYS_OFF[y][m])||0;
+  const base=(DAYS_OFF[y]&&DAYS_OFF[y][m])||calcOff(y,m);
   return base+(lvThis||0); // 基本放假天數 + 本月特休/請假天數
 }
 
@@ -919,8 +965,8 @@ function goStep(s){
     document.getElementById('v0').style.display='';
     rStaffGrid();
     rV0Cal();
-    loadV0Notice();
-    loadAllFromCloud().then(()=>{rV0Cal();rStaffGrid();});
+    loadV0Notice();loadTodo();
+    loadAllFromCloud().then(()=>{rV0Cal();rStaffGrid();});loadAwayFromCloud().then(()=>{rV0Cal();rCal();});
   }
   if(s===1){
     document.getElementById('v1').style.display='';
@@ -950,7 +996,8 @@ function goStep(s){
 }
 
 /* ── 員工選擇 ── */
-const MONTH_HOLIDAYS={
+const MONTH_HOLIDAYS_BY_YEAR={
+2026:{
   1:'🎍 1/1 元旦',
   2:'🧧 2/15 小年夜 | 2/16 除夕 | 2/17-19 春節 | 2/20 春節補假 | 2/27 和平紀念日補假',
   3:'🌸 3月無國定假日',
@@ -963,7 +1010,23 @@ const MONTH_HOLIDAYS={
   10:'🎉 10/10 國慶日 | 10/9 國慶補假 | 10/26 光復節補假',
   11:'🍂 11月無國定假日',
   12:'🎄 12/25 行憲紀念日',
+},
+2027:{
+  1:'🎍 1/1 元旦（五）',
+  2:'🧧 2/4 小年夜 | 2/5 除夕 | 2/6-8 春節 | 2/9-10 春節補假 | 2/28 和平紀念日（日）',
+  3:'🕊 3/1 和平紀念日補假',
+  4:'👧 4/4 兒童節（日）| 4/5 清明節 | 4/6 兒童節補假 | 4/30 勞動節補假',
+  5:'👷 5/1 勞動節（六）',
+  6:'🐉 6/9 端午節',
+  7:'☀️ 7月無國定假日',
+  8:'🌻 8月無國定假日',
+  9:'🌕 9/15 中秋節 | 9/28 教師節',
+  10:'🎉 10/10 國慶日（日）| 10/11 國慶補假 | 10/25 光復節',
+  11:'🍂 11月無國定假日',
+  12:'🎄 12/24 行憲紀念日補假 | 12/25 行憲紀念日（六）| 12/31 2028元旦補假',
+}
 };
+function getMonthHoliday(y,m){const t=MONTH_HOLIDAYS_BY_YEAR[y];return(t&&t[m])||'';}
 
 const NOTICE_KEY='linxiang_notice_v1';
 let noticeEditing=false;
@@ -971,7 +1034,7 @@ let noticeEditing=false;
 function getNoticeKey(y,m){return NOTICE_KEY+'_'+y+'_'+m;}
 
 async function loadNotice(){
-  const holiday=MONTH_HOLIDAYS[CM]||'';
+  const holiday=getMonthHoliday(CY,CM);
   // 先從localStorage顯示（快速）
   const lsKey=getNoticeKey(CY,CM);
   let custom=localStorage.getItem(lsKey)||'';
@@ -1040,7 +1103,7 @@ async function saveNotice(){
   toggleNoticeEdit();
 }
 /* ── 首頁全員月曆 ── */
-let v0Y=2026, v0M=new Date().getMonth()+1;
+let v0Y=new Date().getFullYear(), v0M=new Date().getMonth()+1;
 
 function chV0M(d){
   v0M+=d;
@@ -1088,6 +1151,10 @@ function rV0Cal(){
     if(hname)html+=`<span class="v0-holiday-tag">${hname}</span>`;
     html+='</div>';
 
+    // 老闆不在標示
+    if(isAwayDay(v0Y,v0M,d)){
+      html+='<span class="boss-away-bar">🏖 老闆不在</span>';
+    }
     // 顯示所有人的班次（只顯示出勤，不顯示特休/病假/事假）
     members.forEach(s=>{
       let t2=null;
@@ -1115,9 +1182,80 @@ function rV0Cal(){
   wrap.innerHTML=html;
 }
 
+
+/* ── 每日待辦 ── */
+let TODO={fixed:{open:[],close:[]},temp:{},done:{}};
+const TODO_DEFAULT={open:['開燈、開冷氣','檢查攝影棚整潔','確認今日預約'],close:['關燈、關冷氣','整理器材','鎖門檢查']};
+function todoDate(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function todoEsc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function todoPost(b){try{await fetch(API_URL+'?type=todo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});}catch(e){}}
+function todoWho(){try{return localStorage.getItem('linxiang_todo_who')||'';}catch(e){return '';}}
+function todoSetWho(){try{localStorage.setItem('linxiang_todo_who',document.getElementById('todo-who').value);}catch(e){}}
+async function loadTodo(){
+  document.getElementById('todo-date').textContent=todoDate();
+  const sel=document.getElementById('todo-who');
+  if(!sel.options.length){
+    sel.innerHTML='<option value="">我是誰？</option>'+STAFF.filter(x=>!x.isBoss||true).map(x=>'<option>'+x.name+'</option>').join('');
+    sel.value=todoWho();
+  }
+  try{
+    const r=await fetch(API_URL+'?type=todo');
+    if(r.ok){const d=await r.json();TODO.fixed=d.fixed||{open:[],close:[]};TODO.temp=d.temp||{};TODO.done=d.done||{};}
+  }catch(e){}
+  if(!TODO.fixed.open.length&&!TODO.fixed.close.length)TODO.fixed=JSON.parse(JSON.stringify(TODO_DEFAULT));
+  rTodo();
+}
+function rTodo(){
+  const dt=todoDate(),done=TODO.done[dt]||{};
+  const row=(key,txt,extra)=>{const d=done[key];
+    return '<label style="display:flex;align-items:flex-start;gap:8px;padding:5px 0;border-bottom:1px solid #e3eee3;'+(d?'color:#888':'')+'">'
+    +'<input type="checkbox" '+(d?'checked':'')+' onchange="todoTick(\''+key+'\',this.checked)" style="width:20px;height:20px;flex:none;margin-top:1px">'
+    +'<span style="flex:1;min-width:0;word-break:break-all;'+(d?'text-decoration:line-through':'')+'">'+todoEsc(txt)+(d?' <small style="color:#4a8a4a">（'+todoEsc(d.by||'')+' '+todoEsc(d.at||'')+'）</small>':'')+'</span>'+(extra||'')+'</label>';};
+  let h='<div style="font-size:12px;color:#555;margin:2px 0">開店</div>';
+  TODO.fixed.open.forEach((t,i)=>h+=row('o'+i,t));
+  h+='<div style="font-size:12px;color:#555;margin:8px 0 2px">關店</div>';
+  TODO.fixed.close.forEach((t,i)=>h+=row('c'+i,t));
+  const tl=TODO.temp[dt]||[];
+  h+='<div style="font-size:12px;color:#555;margin:8px 0 2px">今日臨時事項</div>';
+  if(!tl.length)h+='<div style="font-size:12px;color:#999;padding:4px 0">（無）</div>';
+  tl.forEach(x=>h+=row('t'+x.id,x.t,'<a href="javascript:void(0)" onclick="event.preventDefault();todoDelTemp(\''+x.id+'\')" style="color:#c44;font-size:12px">刪</a>'));
+  document.getElementById('todo-list').innerHTML=h;
+}
+async function todoTick(key,on){
+  const who=todoWho();
+  if(on&&!who){alert('請先在右上角選「我是誰？」');rTodo();return;}
+  const dt=todoDate();TODO.done[dt]=TODO.done[dt]||{};
+  const now=new Date(),at=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  const val=on?{by:who,at:at}:null;
+  if(on)TODO.done[dt][key]=val;else delete TODO.done[dt][key];
+  rTodo();
+  await todoPost({op:'tick',date:dt,key:key,val:val});
+}
+async function todoAddTemp(){
+  const t=prompt('輸入今日臨時事項：');
+  if(!t||!t.trim())return;
+  const dt=todoDate();TODO.temp[dt]=(TODO.temp[dt]||[]).concat([{id:Date.now().toString(36),t:t.trim()}]);
+  rTodo();await todoPost({op:'temp',date:dt,list:TODO.temp[dt]});
+}
+async function todoDelTemp(id){
+  if(!confirm('刪除這個臨時事項？'))return;
+  const dt=todoDate();TODO.temp[dt]=(TODO.temp[dt]||[]).filter(x=>x.id!==id);
+  rTodo();await todoPost({op:'temp',date:dt,list:TODO.temp[dt]});
+}
+async function todoEditFixed(){
+  if(prompt('請輸入管理者密碼')!==ADMIN_PW){return;}
+  const o=prompt('開店固定事項（用 ; 分隔）：',TODO.fixed.open.join(';'));
+  if(o===null)return;
+  const c=prompt('關店固定事項（用 ; 分隔）：',TODO.fixed.close.join(';'));
+  if(c===null)return;
+  const sp=x=>x.split(/[;；]/).map(v=>v.trim()).filter(Boolean);
+  TODO.fixed={open:sp(o),close:sp(c)};
+  rTodo();await todoPost({op:'fixed',fixed:TODO.fixed});
+}
+
 /* ── 首頁公告欄 ── */
 async function loadV0Notice(){
-  const holiday=MONTH_HOLIDAYS[v0M]||'';
+  const holiday=getMonthHoliday(v0Y,v0M);
   const lsKey=getNoticeKey(v0Y,v0M);
   let custom=localStorage.getItem(lsKey)||'';
   _renderNotice('v0-nb-content','v0-nb-holiday-preview','v0-nb-input',holiday,custom);
@@ -1166,23 +1304,90 @@ async function saveV0Notice(){
   toggleV0NoticeEdit();
 }
 
+/* ── 老闆不在期間 ── */
+const AWAY_KEY='linxiang_boss_away';
+
+function loadAwayPeriod(){
+  try{return JSON.parse(localStorage.getItem(AWAY_KEY)||'{}');}catch(e){return {};}
+}
+
+function saveAwayPeriod(){
+  const start=document.getElementById('away-start').value;
+  const end=document.getElementById('away-end').value;
+  if(!start||!end){alert('請填寫開始和結束日期！');return;}
+  if(start>end){alert('開始日期不能晚於結束日期！');return;}
+  const data={start,end};
+  localStorage.setItem(AWAY_KEY,JSON.stringify(data));
+  // 同步到雲端
+  fetch(API_URL+'?type=notice',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({year_month:'boss_away',content:JSON.stringify(data)})
+  }).catch(()=>{});
+  document.getElementById('away-status').textContent='✅ 已儲存：'+start+' ~ '+end;
+  rCal();rListView();rV0Cal();
+  if(typeof rAdminView==='function')rAdminView();
+}
+
+function clearAwayPeriod(){
+  if(!confirm('確定清除老闆不在的設定嗎？'))return;
+  localStorage.removeItem(AWAY_KEY);
+  fetch(API_URL+'?type=notice',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({year_month:'boss_away',content:''})
+  }).catch(()=>{});
+  document.getElementById('away-start').value='';
+  document.getElementById('away-end').value='';
+  document.getElementById('away-status').textContent='已清除';
+  rCal();rListView();rV0Cal();
+}
+
+function isAwayDay(y,m,d){
+  const away=loadAwayPeriod();
+  if(!away.start||!away.end)return false;
+  const dateStr=y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  return dateStr>=away.start&&dateStr<=away.end;
+}
+
+async function loadAwayFromCloud(){
+  try{
+    const resp=await fetch(API_URL+'?type=notice');
+    if(!resp.ok)return;
+    const data=await resp.json();
+    const cloudAway=data['boss_away'];
+    if(cloudAway){
+      const parsed=JSON.parse(cloudAway);
+      if(parsed&&parsed.start){
+        localStorage.setItem(AWAY_KEY,JSON.stringify(parsed));
+        const s=document.getElementById('away-start');
+        const e=document.getElementById('away-end');
+        if(s)s.value=parsed.start;
+        if(e)e.value=parsed.end;
+        const st=document.getElementById('away-status');
+        if(st)st.textContent='目前設定：'+parsed.start+' ~ '+parsed.end;
+      }
+    }
+  }catch(e){}
+}
+
 function rStaffGrid(){
   const ftG=document.getElementById('sgrid-ft');ftG.innerHTML='';
   const ptG=document.getElementById('sgrid-pt');ptG.innerHTML='';
-  const nowM=new Date().getMonth()+1;
+  const nowM=new Date().getMonth()+1,nowY=new Date().getFullYear();
   STAFF.forEach(s=>{
     if(s.isBoss)return;
-    const q=getQuota(s.name,2026,nowM),ub=s.usedBefore||0,rem=q-ub,isOver=rem<0;
+    const q=getQuota(s.name,nowY,nowM),ub=s.usedBefore||0,rem=q-ub,isOver=rem<0;
     const isNew=!!s.hired&&s.name!=='宇玟';
     const b=document.createElement('div');
     b.className='sbtn'+(isOver?' over-quota':'');
 
     /* 當月班表預覽 */
     const shifts=ALL_SHIFTS[s.name]||{};
-    const dim=new Date(2026,nowM,0).getDate();
+    const dim=new Date(nowY,nowM,0).getDate();
     let scheduledDays=[];
     for(let d=1;d<=dim;d++){
-      const k=key(2026,nowM,d);
+      const k=key(nowY,nowM,d);
       // 合併EX歷史 + 自填
       let t=null;
       const own=shifts[k];
@@ -1194,7 +1399,7 @@ function rStaffGrid(){
     b.innerHTML=s.name+(isNew?'<span class="new-t">新人</span>':'')+
       (s.partTime?'<span class="pt-t">工讀</span>':'')+
       '<span class="quota-t'+(isOver?' over':'')+'">特休 '+(ub>0?ub+'/':'')+q+'天'+(isOver?' ⚠':'')+'</span>';
-    b.onclick=()=>{me=s.name;CY=2026;CM=nowM;goStep(1);};
+    b.onclick=()=>{me=s.name;CY=nowY;CM=nowM;goStep(1);};
     (s.partTime?ptG:ftG).appendChild(b);
   });
 }
@@ -1322,6 +1527,14 @@ function rCal(){
     if(selDay&&selDay.y===y&&selDay.m===m&&selDay.d===d)cell.classList.add('picked');
     const dn=document.createElement('div');dn.className='dn';dn.textContent=d;cell.appendChild(dn);
     if(hname){const ht=document.createElement('span');ht.className='htag';ht.textContent=hname;cell.appendChild(ht);}
+    /* 老闆不在標示 */
+    if(isAwayDay(y,m,d)){
+      cell.classList.add('boss-away');
+      const awayTag=document.createElement('span');
+      awayTag.className='boss-away-bar';
+      awayTag.textContent='🏖 老闆不在';
+      cell.appendChild(awayTag);
+    }
     /* 自己的班次標籤 */
     if(mine&&mine!=='X'&&mine!==''){
       const tag=document.createElement('span');tag.className='my-stag';
@@ -1684,12 +1897,15 @@ function showMyRecord(){
   document.getElementById('v1').style.display='none';
   document.getElementById('v-record').style.display='';
   const rbr=document.getElementById('rmb-row');rbr.innerHTML='';
-  [3,4,5,6].forEach(m=>{
-    const b=document.createElement('button');b.className='rmb'+(m===CM?' active':'');
-    b.textContent='2026年'+m+'月';
-    b.onclick=()=>{document.querySelectorAll('.rmb').forEach(x=>x.classList.remove('active'));b.classList.add('active');rRecordList(CY,m);};
+  /* 顯示「目前選的月份」前 4 個月到後 1 個月，跨年會自動換年 */
+  for(let i=-4;i<=1;i++){
+    let yy=CY,mm=CM+i;
+    while(mm<1){mm+=12;yy--;}while(mm>12){mm-=12;yy++;}
+    const b=document.createElement('button');b.className='rmb'+(i===0?' active':'');
+    b.textContent=yy+'年'+mm+'月';
+    b.onclick=()=>{document.querySelectorAll('.rmb').forEach(x=>x.classList.remove('active'));b.classList.add('active');rRecordList(yy,mm);};
     rbr.appendChild(b);
-  });
+  }
   rRecordList(CY,CM);
 }
 function rRecordList(y,m){
@@ -1732,6 +1948,7 @@ async function showAdmin(){
     }
   }catch(e){}
   rAdminView();
+  loadAwayFromCloud();
 }
 function rAdminView(){
   const sg=document.getElementById('admin-stats');sg.innerHTML='';
@@ -1780,13 +1997,13 @@ function rAdminView(){
 
 /* ── Notion 匯入 ── */
 function openNotionModal(){
-  notionSelMonth=admM;
+  notionSelMonth=admM;notionSelYear=admY;
   const ms=document.getElementById('notion-month-sel');ms.innerHTML='';
-  [3,4,5,6].forEach(m=>{
+  [-2,-1,0,1].map(i=>{let yy=admY,mm=admM+i;while(mm<1){mm+=12;yy--;}while(mm>12){mm-=12;yy++;}return{yy,mm};}).forEach(({yy,mm:m})=>{
     const b=document.createElement('div');
-    b.style.cssText='padding:6px 14px;border:1px solid #ddd;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;'+(m===notionSelMonth?'background:#7f77dd;color:#fff;border-color:#7f77dd':'background:#fff;color:#555');
-    b.textContent='2026年'+m+'月';
-    b.onclick=()=>{notionSelMonth=m;openNotionModal();};
+    b.style.cssText='padding:6px 14px;border:1px solid #ddd;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;'+(m===notionSelMonth&&yy===notionSelYear?'background:#7f77dd;color:#fff;border-color:#7f77dd':'background:#fff;color:#555');
+    b.textContent=yy+'年'+m+'月';
+    b.onclick=()=>{notionSelMonth=m;notionSelYear=yy;openNotionModal();};
     ms.appendChild(b);
   });
   const ss=document.getElementById('notion-staff-sel');ss.innerHTML='';
@@ -1814,7 +2031,7 @@ async function startNotionImport(){
   const fill=document.getElementById('notion-progress-fill');
   log.style.display='';log.textContent='';
   prog.style.display='';fill.style.width='0%';
-  const y=2026,m=notionSelMonth;
+  const y=notionSelYear,m=notionSelMonth;
   const pages=[];
   STAFF.forEach(s=>{
     if(!notionSelStaff.has(s.name))return;
@@ -1915,7 +2132,7 @@ function rDone(){
 function swTab(t,el){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));el.classList.add('active');document.getElementById('tab-s').style.display=t==='s'?'':'none';document.getElementById('tab-e').style.display=t==='e'?'':'none';}
 function cpExp(){navigator.clipboard.writeText(document.getElementById('exparea').textContent).then(()=>{const b=event.target;b.textContent='已複製！';setTimeout(()=>b.textContent='複製文字',2000);});}
 
-rStaffGrid();rV0Cal();loadV0Notice();loadAllFromCloud().then(()=>{rV0Cal();rStaffGrid();});
+rStaffGrid();rV0Cal();loadV0Notice();loadTodo();loadAllFromCloud().then(()=>{rV0Cal();rStaffGrid();});
 </script>
 </body>
 </html>
