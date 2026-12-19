@@ -727,7 +727,23 @@ const EX={
 };
 
 const TIMES=['9-18','12-21','14-21'];
-const LEAVES=['特休','病假','事假'];
+const LEAVES=['特休','病假','事假','生日假'];
+/* 生日假：每年 3 天，只能在生日月份使用（不佔特休、不算進每月假日上限） */
+const BIRTH={'琳':7,'孟庭':1,'宇玟':10};
+const BIRTH_DAYS=3;
+function bdUsedYear(name,y){
+  const days=new Set();
+  Object.entries(EX).forEach(([k,arr])=>{
+    if(+k.split('-')[0]!==y)return;
+    const ex=arr.find(x=>x.s===name);
+    if(ex&&ex.t==='生日假')days.add(k);
+  });
+  Object.entries(ALL_SHIFTS[name]||{}).forEach(([k,t])=>{
+    if(+k.split('-')[0]!==y)return;
+    if(t==='生日假')days.add(k);else if(days.has(k))days.delete(k);
+  });
+  return days.size;
+}
 const MN=['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 const DOW=['日','一','二','三','四','五','六'];
 const ADMIN_PW='1234';
@@ -939,8 +955,9 @@ function getStats(name,y,m){
   const rem=quota-totalLv;
   const required=getReq(y,m);
   const bd={};work.forEach(([,t])=>{bd[t]=(bd[t]||0)+1;});
-  const remReq=required-work.length-ownLv; // 特休天數也算完成排班
-  return{work:work.length,lvThis:ownLv,quota,usedBefore:exLv,totalUsed:totalLv,rem,bd,required,remReq};
+  const bdThis=arr.filter(([,t])=>t==='生日假').length;
+  const remReq=required-work.length-ownLv-bdThis; // 特休、生日假天數也算完成排班
+  return{bdThis,work:work.length,lvThis:ownLv,quota,usedBefore:exLv,totalUsed:totalLv,rem,bd,required,remReq};
 }
 
 function chM(d){CM+=d;if(CM>12){CM=1;CY++;}if(CM<1){CM=12;CY--;}
@@ -1433,8 +1450,8 @@ function updProgress(){
 /* ── info strip ── */
 function updInfo(){
   updProgress();
-  const{work,lvThis,quota,usedBefore,totalUsed,rem,bd,required,remReq}=getStats();
-  const daysOff=getDaysOff(CY,CM,lvThis);
+  const{work,lvThis,bdThis,quota,usedBefore,totalUsed,rem,bd,required,remReq}=getStats();
+  const daysOff=getDaysOff(CY,CM,lvThis+bdThis);
   const pt=isPT(me);
   const strip=document.getElementById('istrip');
   strip.className='info-strip '+(pt?'pt':'ft');
@@ -1477,11 +1494,12 @@ function updInfo(){
       <div class="ic"><div class="ic-l">本月新增特休</div><div class="ic-v">${lvThis}</div><div class="ic-u">天</div></div>`;
   }
   const pills=document.getElementById('pills');pills.innerHTML='';
-  const hasPills=Object.keys(bd).length>0||lvThis>0;
+  const hasPills=Object.keys(bd).length>0||lvThis>0||bdThis>0;
   if(!hasPills){const e=document.createElement('span');e.className='pill-empty';e.textContent='尚無班次';pills.appendChild(e);}
   else{
     Object.entries(bd).forEach(([t,n])=>{const p=document.createElement('span');p.className='pill';p.textContent=t+' × '+n+'天';pills.appendChild(p);});
     if(lvThis>0){const p=document.createElement('span');p.className='pill lv';p.textContent='特休 × '+lvThis+'天';pills.appendChild(p);}
+    if(bdThis>0){const p=document.createElement('span');p.className='pill lv';p.textContent='生日假 × '+bdThis+'天';pills.appendChild(p);}
   }
   if(usedBefore>0){const p=document.createElement('span');p.className='pill';p.style.cssText='background:#f5f5f0;color:#888;';p.textContent='歷史已用 '+usedBefore+'/'+quota+'天';pills.appendChild(p);}
   const ab=document.getElementById('abox');ab.innerHTML='';
@@ -1495,6 +1513,7 @@ function updInfo(){
     if(remReq<0)alerts.push({cls:'a-danger',msg:'⚠ 出勤天數超過本月應排班天數（'+required+'天）。'});
     else if(remReq===0&&work>0)alerts.push({cls:'a-ok',msg:'✓ 本月排班天數已達標（'+required+'天）！'});
   }
+  if(BIRTH[me]){const u=bdUsedYear(me,CY);alerts.push({cls:'a-info',msg:'🎂 '+me+'的生日假：每年'+BIRTH_DAYS+'天，只能在'+BIRTH[me]+'月使用；'+CY+'年已用 '+u+' 天，剩 '+(BIRTH_DAYS-u)+' 天。'});}
   alerts.forEach(a=>{ab.innerHTML+='<div class="alert '+a.cls+'">'+a.msg+'</div>';});
 }
 
@@ -1626,6 +1645,7 @@ function openDP(y,m,d){
   TIMES.forEach(tt=>{const b=document.createElement('div');b.className='tb'+(sel===tt?' sel':'');b.textContent=tt;b.onclick=()=>setShift(tt);te.appendChild(b);});
   const le=document.getElementById('lbns');le.innerHTML='';
   LEAVES.forEach(lv=>{
+    if(lv==='生日假'&&!BIRTH[me])return; /* 沒有生日假的人不顯示 */
     /* isOver：只有「本次新填後會超額」且「目前這天還沒選特休」才標紅 */
     const newTotal=usedBefore+ownLv+(sel==='特休'?0:1);
     const isOver=lv==='特休'&&newTotal>quota&&sel!==lv&&quota>0;
@@ -1636,17 +1656,23 @@ function openDP(y,m,d){
       if(lv==='特休'&&isOver){
         if(!confirm('特休已用完（共'+quota+'天），確定繼續新增嗎？'))return;
       }
+      if(lv==='生日假'){
+        if(selDay.m!==BIRTH[me]){alert('生日假只能在生日月份（'+BIRTH[me]+'月）使用。');return;}
+        const k3=key(selDay.y,selDay.m,selDay.d);
+        if(getOwnShift(k3)!=='生日假'&&bdUsedYear(me,selDay.y)>=BIRTH_DAYS){alert('今年的生日假已用完（共'+BIRTH_DAYS+'天）。');return;}
+        setShift(lv);return;
+      }
       // 每月假日規則檢查
       const k2=key(selDay.y,selDay.m,selDay.d);
       const curShift=getOwnShift(k2);
       const isNewLeave=LEAVES.includes(lv)&&(!curShift||!LEAVES.includes(curShift));
       if(isNewLeave){
         const allLeaves=getMonthLeaves();
-        const leaveCount=Object.keys(allLeaves).length;
+        const leaveCount=Object.values(allLeaves).filter(t=>t!=='生日假').length;
         // 禮拜六限制：最多2次
         const dow=new Date(selDay.y,selDay.m-1,selDay.d).getDay();
         if(dow===6){
-          const satLeaves=Object.keys(allLeaves).filter(k=>{
+          const satLeaves=Object.keys(allLeaves).filter(k=>allLeaves[k]!=='生日假').filter(k=>{
             const p=k.split('-');
             return new Date(+p[0],+p[1]-1,+p[2]).getDay()===6;
           }).length;
