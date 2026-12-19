@@ -1043,7 +1043,13 @@ const MONTH_HOLIDAYS_BY_YEAR={
   12:'🎄 12/24 行憲紀念日補假 | 12/25 行憲紀念日（六）| 12/31 2028元旦補假',
 }
 };
-function getMonthHoliday(y,m){const t=MONTH_HOLIDAYS_BY_YEAR[y];return(t&&t[m])||'';}
+function getMonthHoliday(y,m){
+  const t=MONTH_HOLIDAYS_BY_YEAR[y];let h=(t&&t[m])||'';
+  /* 本月有生日假的人，自動加進公告 */
+  const bd=Object.keys(BIRTH).filter(n=>BIRTH[n]===m).map(n=>(n==='琳'?'鈺琳':n)+' 生日假 '+BIRTH_DAYS+'天');
+  if(bd.length)h=(h?h+' | ':'')+'🎂 '+bd.join('、');
+  return h;
+}
 
 const NOTICE_KEY='linxiang_notice_v1';
 let noticeEditing=false;
